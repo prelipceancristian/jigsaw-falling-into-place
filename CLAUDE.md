@@ -2,6 +2,15 @@
 
 Real-time, two-player jigsaw puzzle web app. Two friends open the same room link and solve a jigsaw together, seeing each other's piece moves and cursors live. Self-hosted — no cloud accounts required.
 
+## Read `SPEC.md` first
+
+[`SPEC.md`](SPEC.md) is the design of record: domain model, database schema, WebSocket protocol, HTTP API, and the phased build plan. Read it before implementing anything. Where the code and the spec disagree, one of them is a bug — decide which and fix it, don't silently diverge.
+
+Two decisions from it are load-bearing enough to repeat here:
+
+- **Groups, not absolute positions.** Pieces join into groups that drag as a unit. A group stores a single *solved-space origin*; each piece's position is derived as `origin + (col × cellW, row × cellH)`. Two groups connect iff they have grid-adjacent pieces *and* their origins nearly coincide. Nothing is ever pinned to an absolute board slot. See SPEC.md §2.2 for the worked example.
+- **No `headbreaker.js`.** Evaluated and rejected (unmaintained, pins Konva `^6`, and owns piece state internally, which fights our server-authoritative model). Piece geometry is ours, in `shared/`, so client and server compute it identically.
+
 ## Architecture
 
 npm workspaces monorepo, TypeScript throughout:
@@ -33,4 +42,6 @@ Run everything from the repo root (npm workspaces):
 
 ## Current state
 
-This is the initial scaffold: a placeholder client/server pair that proves the WebSocket round-trip, build pipeline, tests, and Docker setup all work end to end. The actual jigsaw mechanics (piece generation via `headbreaker.js`, drag/drop, real-time piece-position sync, live cursors) are not yet implemented — that's the next milestone.
+Scaffold plus specification. The client/server pair is a placeholder that proves the WebSocket round-trip, build pipeline, tests, and Docker setup work end to end; `SPEC.md` describes everything still to be built.
+
+Phase 0 (spec) is done. Phase 1 is next: shared geometry and protocol types in `shared/src/`. See SPEC.md §8 for the phase list.
