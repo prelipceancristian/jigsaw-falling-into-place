@@ -28,7 +28,7 @@ There is no auth. Rooms are identified by an unguessable ID in the URL; anyone w
 Run everything from the repo root (npm workspaces):
 
 - `npm run dev` — client (`:5173`) and server (`:8787`) together, with hot reload
-- `npm test` — vitest in both `client` and `server`
+- `npm test` — vitest in `shared`, `client`, and `server`
 - `npm run build` — builds `shared` → `server` → `client` in that order (order matters: server and client import `@jigsaw/shared`)
 - `npm start` — runs the built server, which also serves the built client (production mode, one port)
 - `docker compose up --build` — same production setup, containerized, with `./data` mounted for the SQLite file
@@ -36,12 +36,14 @@ Run everything from the repo root (npm workspaces):
 ## Conventions
 
 - TypeScript strict mode everywhere. No `any` without a comment explaining why.
-- No comments except where a non-obvious constraint or gotcha needs explaining — identifiers should carry the "what".
+- JSDoc header comments on non-trivial functions, carrying the summary plus whatever constrains the function — invariants the caller must respect, why an alternative was rejected, the relevant `SPEC.md` section. Skip them on trivial accessors and one-line derivations. Keep bodies clean: inline comments only for a genuine gotcha, on the line it applies to. See `shared/src/grid.ts` for the intended density.
 - Prefer small pure functions for anything testable (see `server/src/protocol.ts`, `client/src/lib/status-text.ts`) — makes vitest coverage cheap and keeps I/O-touching code thin.
 - WebSocket messages are a discriminated union (`WSMessage` in `shared/src/types.ts`). When adding a new message type, extend that union first, then handle it in `server/src/protocol.ts` and wherever the client dispatches on `message.type`.
 
 ## Current state
 
-Scaffold plus specification. The client/server pair is a placeholder that proves the WebSocket round-trip, build pipeline, tests, and Docker setup work end to end; `SPEC.md` describes everything still to be built.
+Phases 0 (spec) and 1 (shared geometry & protocol types) are done. The client/server pair is still the scaffold placeholder that proves the WebSocket round-trip, build pipeline, tests, and Docker setup work end to end.
 
-Phase 0 (spec) is done. Phase 1 is next: shared geometry and protocol types in `shared/src/`. See SPEC.md §8 for the phase list.
+`shared/src/` now holds the seeded PRNG, grid selection, edge derivation, piece outlines, and the full `WSMessage` union — all pure, all unit-tested. Nothing consumes the geometry yet.
+
+Phase 2 is next: server domain, REST, and persistence. See SPEC.md §8 for the phase list.

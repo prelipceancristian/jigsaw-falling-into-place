@@ -180,6 +180,7 @@ JSON messages discriminated on `type`, defined as a TypeScript union in `shared/
 | `move` | `{ groupId, originX, originY }` | Throttled ~30–60/s; only valid while holding |
 | `drop` | `{ groupId, originX, originY }` | Server decides final origin + any merges |
 | `cursor` | `{ x, y }` | Throttled ~20/s |
+| `ping` | — | Heartbeat; server replies `pong`. Detects a half-open socket faster than the OS does, feeding the §6 reconnect |
 
 ### Server → Client
 
@@ -195,6 +196,7 @@ JSON messages discriminated on `type`, defined as a TypeScript union in `shared/
 | `cursor_moved` | `{ playerId, x, y }` | |
 | `puzzle_completed` | `{ completedAt }` | |
 | `error` | `{ code, message }` | |
+| `pong` | — | Heartbeat reply |
 
 ### Rules
 
@@ -224,7 +226,22 @@ Requiring grid adjacency in step 1 matters: two chunks with coincident origins t
 
 ### Grid selection
 
-The caller picks a target piece count, not a grid. The server chooses `cols × rows` closest to that count while best matching the image's aspect ratio, so pieces stay near-square regardless of image shape. Tiers: 12 / 24 / 48 / 96.
+The caller picks a target piece count, not a grid. The server chooses `cols × rows` closest to that count while best matching the image's aspect ratio, so pieces stay near-square regardless of image shape.
+
+`pieceCount` is any integer in `[12, 500]`, not a fixed set. `12 / 24 / 48 / 96` remain the **UI presets** on the create-room screen, but they are a convenience of `CreateRoom.tsx`, not a protocol constraint — `POST /api/rooms` validates the range, never a tier list.
+
+**Why a count and not a grid.** Letting the caller pass `cols × rows` directly makes them responsible for a constraint they cannot see the consequences of. Tab depth is `0.2 × min(cellW, cellH)` (§2.4) while a tab spans ~80% of the edge it sits on, so the lobe's proportions track cell aspect: a square cell gives a 4:1 lobe (the intended look), and a 4:1 cell gives a 16:1 ripple on its long edges. Such pieces still *function* — the merge test compares origins only, and is indifferent to cell shape — but they stop reading as jigsaw pieces and their long edges get fussy to hit-test.
+
+So the binding constraint is **cell aspect, not piece count**:
+
+- `chooseGrid` returns the least distorted grid whose count is within 20% of the request. The count band is a courtesy to the user; the aspect is what's being optimised.
+- If even the best available grid exceeds `MAX_CELL_ASPECT` (1.6, measured as `max(a, 1/a)`), `POST /api/rooms` rejects the pairing rather than generating ribbon-shaped pieces.
+
+That rejection is a rare guard rail, not a routine outcome. A wide image can always spend pieces on a single row — a 20:1 panorama at 24 pieces resolves to 20×1 with perfectly square cells — so the limit only bites once the image aspect exceeds roughly **twice the requested piece count**, where no integer grid in the tolerance band can compensate. At the 12-piece minimum that means about 24:1; at 96 pieces it is unreachable in practice.
+
+The resolved grid is worth surfacing in the UI before the room is created: a 16:9 image at the 96 preset resolves to 14×8 = 112 pieces, so preset labels cannot be presented as literal counts. `chooseGrid` needs only the image dimensions, so the client can run it and show the real number.
+
+The upper bound of 500 is provisional and **unmeasured**. Nothing in the architecture obviously caps it there — merge cost is per-drop and proportional to piece count, writes are settled-events-only (§3.2), and §6 rejects React-per-piece rendering precisely so the canvas can absorb the load — but no profiling has been done above ~100. Phase 4 should confirm the render loop holds at the ceiling and lower it if not.
 
 ### Upload validation
 
