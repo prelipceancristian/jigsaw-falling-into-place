@@ -14,7 +14,7 @@ npm install
 npm run dev
 ```
 
-Client: http://localhost:5173 — Server: http://localhost:8787
+Client: <http://localhost:5173> — Server: <http://localhost:8787>
 
 ## Testing
 
