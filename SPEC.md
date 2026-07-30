@@ -122,7 +122,8 @@ A piece's *drawing* bounds exceed its cell by tab depth on sides with outward ta
 ```sql
 CREATE TABLE rooms (
   id           TEXT PRIMARY KEY,          -- nanoid, 12 chars, unguessable
-  image_path   TEXT    NOT NULL,
+  image_source TEXT    NOT NULL,          -- 'preset' | 'upload'
+  image_id     TEXT    NOT NULL,          -- id within that source, never a path
   image_width  INTEGER NOT NULL,
   image_height INTEGER NOT NULL,
   board_width  REAL    NOT NULL,          -- solved puzzle dimensions
@@ -155,6 +156,8 @@ CREATE INDEX pieces_group ON pieces(room_id, group_id);
 ```
 
 Note what is absent: no piece x/y (derived from group), no `locked` flag (pieces join groups, they don't pin), no row/col (derived from idx). Players are not persisted — presence is ephemeral, in-memory only.
+
+The image is stored as a `(source, id)` pair, never as a path or a URL. `image_id` is an identifier within its source — a filename in the bundled preset directory, or an upload's nanoid — and the server builds the path from it (§5, *Image identity*). Two columns rather than one encoded string keeps the split queryable and means nothing has to parse a value back apart. Storing a resolved path instead would also break the Docker volume mount, where the same data directory is `./data` on the host and `/app/data` in the container.
 
 ### 3.2 Write strategy
 
@@ -219,10 +222,25 @@ Requiring grid adjacency in step 1 matters: two chunks with coincident origins t
 |---|---|---|
 | `GET` | `/api/presets` | List bundled images (`{id, name, url, width, height}`) |
 | `POST` | `/api/images` | Upload; returns `{imageId, width, height}` |
-| `POST` | `/api/rooms` | `{imageRef, pieceCount}` → `{roomId}`; generates seed, grid, one scattered group per piece |
+| `POST` | `/api/rooms` | `{source, id, pieceCount}` → `{roomId}`; generates seed, grid, one scattered group per piece |
 | `GET` | `/api/rooms/:id` | Room metadata, or 404 |
 | `GET` | `/uploads/:id` | Serve an uploaded image |
 | WS | `/ws?roomId=…` | Realtime channel |
+
+### Image identity
+
+An image is named by two fields, never by one path-shaped string:
+
+- `source` — `"preset"` or `"upload"`
+- `id` — the identifier within that source: a filename in the bundled preset directory, or an upload's nanoid
+
+`POST /api/rooms` takes them as separate body fields, and `rooms` stores them as separate columns (§3.1). A discriminator field rather than a prefixed string (`"upload:V1St…"`) means there is no encoding to parse back apart, and it matches how §4 discriminates WebSocket messages.
+
+**Both are validated as allowlists, never sanitised as paths.** A `preset` id must be a member of the set the server builds by scanning its own preset directory at startup; an `upload` id must match the nanoid alphabet exactly, `/^[A-Za-z0-9_-]{12}$/`. The server then constructs the path itself — the caller never contributes a path segment.
+
+This is load-bearing rather than defensive tidiness. Room creation is unauthenticated (see *Access model* below): the unguessable room id protects rooms that exist, not the act of creating one. A `POST /api/rooms` that accepted a caller-supplied path would be an unauthenticated arbitrary-file-read primitive, since whatever serves the room's image reads back whatever `image_id` points at. Validating against an alphabet with no `.` or `/` in it means traversal is unrepresentable, rather than filtered.
+
+`Room.imageUrl` on the wire is derived from the pair at the repository boundary — `/presets/<id>` or `/uploads/<id>`.
 
 ### Grid selection
 
