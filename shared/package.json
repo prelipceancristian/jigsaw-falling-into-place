@@ -1,0 +1,13 @@
+{
+  "name": "@jigsaw/shared",
+  "private": true,
+  "version": "0.0.1",
+  "main": "dist/types.js",
+  "types": "dist/types.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}

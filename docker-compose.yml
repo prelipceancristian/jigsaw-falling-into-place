@@ -1,0 +1,11 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8787:8787"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - SERVER_PORT=8787
+      - DB_PATH=/app/data/rooms.sqlite
+    restart: unless-stopped
