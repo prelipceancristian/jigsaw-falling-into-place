@@ -123,36 +123,73 @@ describe("getNeighbourIndices", () => {
   });
 });
 
-// SPEC.md §2.2, worked example: a 3×2 puzzle with 100×100 cells.
+// SPEC.md §2.2, worked example: a 3×2 puzzle of square cells, in board units.
 describe("the SPEC §2.2 worked example", () => {
   const grid = { cols: 3, rows: 2 };
-  const cell = { cellW: 100, cellH: 100 };
+  const cell = { cellW: 1, cellH: 1 };
 
   it("derives piece 4's position from its group origin", () => {
-    expect(getPiecePosition({ x: 600, y: 200 }, 4, grid, cell)).toEqual({
-      x: 700,
-      y: 300,
+    expect(getPiecePosition({ x: 6, y: 2 }, 4, grid, cell)).toEqual({
+      x: 7,
+      y: 3,
     });
   });
 
-  it("treats origins 18 apart as coincident under a threshold of 25", () => {
-    expect(getSnapThreshold(cell)).toBe(25);
-    expect(
-      originsCoincide({ x: 600, y: 200 }, { x: 615, y: 190 }, cell),
-    ).toBe(true);
+  it("treats origins 0.18 apart as coincident under a threshold of 0.25", () => {
+    expect(getSnapThreshold(cell)).toBe(0.25);
+    expect(originsCoincide({ x: 6, y: 2 }, { x: 6.15, y: 1.9 }, cell)).toBe(
+      true,
+    );
   });
 
   it("rejects origins beyond the threshold", () => {
-    expect(
-      originsCoincide({ x: 600, y: 200 }, { x: 640, y: 200 }, cell),
-    ).toBe(false);
+    expect(originsCoincide({ x: 6, y: 2 }, { x: 6.4, y: 2 }, cell)).toBe(false);
   });
 
   it("merging is an origin assignment: pieces land exactly one cell apart", () => {
-    const merged = { x: 615, y: 190 };
+    const merged = { x: 6.15, y: 1.9 };
     const piece4 = getPiecePosition(merged, 4, grid, cell);
     const piece3 = getPiecePosition(merged, 3, grid, cell);
-    expect(piece4.x - piece3.x).toBe(cell.cellW);
+    expect(piece4.x - piece3.x).toBeCloseTo(cell.cellW, 9);
     expect(piece4.y).toBe(piece3.y);
+  });
+});
+
+describe("getCellSize", () => {
+  // The board's unit is a cell width, so this is true by definition rather than
+  // by arithmetic — every other coordinate in the system is scaled by it.
+  it("always makes a cell exactly one unit wide", () => {
+    for (const image of IMAGES) {
+      for (const target of PIECE_COUNT_PRESETS) {
+        const grid = chooseGrid(image.width, image.height, target);
+        expect(getCellSize(image.width, image.height, grid).cellW).toBe(1);
+      }
+    }
+  });
+
+  it("gives square cells a height of 1", () => {
+    expect(getCellSize(1000, 1000, { cols: 4, rows: 4 }).cellH).toBe(1);
+    expect(getCellSize(1920, 1080, { cols: 16, rows: 9 }).cellH).toBe(1);
+  });
+
+  // cellH carries the whole aspect, which is what stops a non-square grid from
+  // stretching the image across the board.
+  it("puts the cell's aspect entirely into its height", () => {
+    const cell = getCellSize(1000, 1000, { cols: 4, rows: 2 });
+    expect(cell.cellH).toBeCloseTo(2, 9);
+
+    const wide = getCellSize(4000, 1000, { cols: 8, rows: 4 });
+    expect(wide.cellH).toBeCloseTo(0.5, 9);
+  });
+
+  // The board is derived, never stored (SPEC.md §3.1): its aspect must come back
+  // out matching the image's, or the picture would not map onto the puzzle.
+  it("yields a board with the image's aspect ratio", () => {
+    for (const image of IMAGES) {
+      const grid = chooseGrid(image.width, image.height, 48);
+      const { cellH } = getCellSize(image.width, image.height, grid);
+      const boardAspect = grid.cols / (grid.rows * cellH);
+      expect(boardAspect, image.name).toBeCloseTo(image.width / image.height, 9);
+    }
   });
 });

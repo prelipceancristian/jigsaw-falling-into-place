@@ -41,6 +41,10 @@ Piece rotation; accounts/auth; matchmaking or a public room browser; mobile-firs
 
 Two players on a laptop and an ultrawide must agree on positions; only board coordinates cross the wire. The client converts at the rendering boundary and nowhere else.
 
+**The board's unit is one cell width.** `cellW` is `1` by definition; `cellH` is the cell's true aspect, `(imageHeight × cols) / (imageWidth × rows)`, so a grid that cuts non-square cells still maps the image onto the puzzle without stretching it. The solved puzzle is therefore `cols × (rows × cellH)` units.
+
+Origins and the snap threshold cross the wire as bare numbers, so the only hard requirement is that both sides agree on *a* unit — the choice between candidates is otherwise free. The cell is chosen over the image pixel because it makes coordinates independent of an image's resolution: the same photo at 800px and at 6000px produces identical board coordinates, and there is no second scale to keep in sync. It is also why a room persists no board dimensions (§3.1) — they are derivable from `cols`, `rows`, and the image's dimensions, and a stored copy could only drift from them.
+
 ### 2.2 Groups — the central abstraction
 
 A group is a set of pieces that have been joined together. Every piece belongs to exactly one group; a freshly scattered piece is a group of one. Groups are what players actually drag.
@@ -62,23 +66,23 @@ Three consequences, which are what keep the implementation small:
 
 #### Worked example
 
-A 3×2 puzzle, `cellW = cellH = 100`. Piece 4 is `row 1, col 1`, alone in group `G`, sitting on the table with its top-left at `(700, 300)`:
+A 3×2 puzzle of square cells, so `cellW = cellH = 1` (§2.1). Piece 4 is `row 1, col 1`, alone in group `G`, sitting on the table with its top-left at `(7, 3)`:
 
 ```
-origin.x = 700 − (1 × 100) = 600
-origin.y = 300 − (1 × 100) = 200      →  G.origin = (600, 200)
+origin.x = 7 − (1 × 1) = 6
+origin.y = 3 − (1 × 1) = 2      →  G.origin = (6, 2)
 ```
 
-Nothing exists at `(600, 200)`. It is purely the answer to "if this lone piece were part of a finished puzzle, where would that puzzle's top-left corner be?" An origin routinely points at empty space far from any of its own pieces.
+Nothing exists at `(6, 2)`. It is purely the answer to "if this lone piece were part of a finished puzzle, where would that puzzle's top-left corner be?" An origin routinely points at empty space far from any of its own pieces.
 
-Group `H` holds pieces 0 and 3 (left column, already joined). Piece 0 is `row 0, col 0`, offset `(0, 0)`, so `H.origin` *is* piece 0's top-left — say `(615, 190)`.
+Group `H` holds pieces 0 and 3 (left column, already joined). Piece 0 is `row 0, col 0`, offset `(0, 0)`, so `H.origin` *is* piece 0's top-left — say `(6.15, 1.9)`.
 
 Connection test on drop:
 
 - **Adjacent?** Piece 4 (`row 1, col 1`) and piece 3 (`row 1, col 0`) are grid neighbours. Yes.
-- **Origins close?** `(15, −10)`, distance ≈ `18`; threshold `0.25 × 100 = 25`. Yes.
+- **Origins close?** `(0.15, −0.1)`, distance ≈ `0.18`; threshold `0.25 × 1 = 0.25`. Yes.
 
-Merge: `G.origin := (615, 190)`. Piece 4 now renders at `(715, 290)`, piece 3 at `(615, 290)` — exactly `100` apart, exactly one cell, perfectly interlocked. Piece 4 is reassigned to `H`; `G` ceases to exist.
+Merge: `G.origin := (6.15, 1.9)`. Piece 4 now renders at `(7.15, 2.9)`, piece 3 at `(6.15, 2.9)` — exactly `1` apart, exactly one cell, perfectly interlocked. Piece 4 is reassigned to `H`; `G` ceases to exist.
 
 #### Why not store x/y per piece
 
@@ -122,11 +126,10 @@ A piece's *drawing* bounds exceed its cell by tab depth on sides with outward ta
 ```sql
 CREATE TABLE rooms (
   id           TEXT PRIMARY KEY,          -- nanoid, 12 chars, unguessable
-  image_path   TEXT    NOT NULL,
+  image_source TEXT    NOT NULL,          -- 'preset' | 'upload'
+  image_id     TEXT    NOT NULL,          -- id within that source, never a path
   image_width  INTEGER NOT NULL,
   image_height INTEGER NOT NULL,
-  board_width  REAL    NOT NULL,          -- solved puzzle dimensions
-  board_height REAL    NOT NULL,
   cols         INTEGER NOT NULL,
   rows         INTEGER NOT NULL,
   seed         INTEGER NOT NULL,
@@ -154,7 +157,9 @@ CREATE TABLE pieces (
 CREATE INDEX pieces_group ON pieces(room_id, group_id);
 ```
 
-Note what is absent: no piece x/y (derived from group), no `locked` flag (pieces join groups, they don't pin), no row/col (derived from idx). Players are not persisted — presence is ephemeral, in-memory only.
+Note what is absent: no piece x/y (derived from group), no `locked` flag (pieces join groups, they don't pin), no row/col (derived from idx), and no board dimensions — board coordinates are measured in cell widths (§2.1), so the solved puzzle is `cols × (rows × cellH)` and `cellH` follows from the grid and the image's dimensions. Players are not persisted — presence is ephemeral, in-memory only.
+
+The image is stored as a `(source, id)` pair, never as a path or a URL. `image_id` is an identifier within its source — a filename in the bundled preset directory, or an upload's nanoid — and the server builds the path from it (§5, *Image identity*). Two columns rather than one encoded string keeps the split queryable and means nothing has to parse a value back apart. Storing a resolved path instead would also break the Docker volume mount, where the same data directory is `./data` on the host and `/app/data` in the container.
 
 ### 3.2 Write strategy
 
@@ -219,10 +224,25 @@ Requiring grid adjacency in step 1 matters: two chunks with coincident origins t
 |---|---|---|
 | `GET` | `/api/presets` | List bundled images (`{id, name, url, width, height}`) |
 | `POST` | `/api/images` | Upload; returns `{imageId, width, height}` |
-| `POST` | `/api/rooms` | `{imageRef, pieceCount}` → `{roomId}`; generates seed, grid, one scattered group per piece |
+| `POST` | `/api/rooms` | `{source, id, pieceCount}` → `{roomId}`; generates seed, grid, one scattered group per piece |
 | `GET` | `/api/rooms/:id` | Room metadata, or 404 |
 | `GET` | `/uploads/:id` | Serve an uploaded image |
 | WS | `/ws?roomId=…` | Realtime channel |
+
+### Image identity
+
+An image is named by two fields, never by one path-shaped string:
+
+- `source` — `"preset"` or `"upload"`
+- `id` — the identifier within that source: a filename in the bundled preset directory, or an upload's nanoid
+
+`POST /api/rooms` takes them as separate body fields, and `rooms` stores them as separate columns (§3.1). A discriminator field rather than a prefixed string (`"upload:V1St…"`) means there is no encoding to parse back apart, and it matches how §4 discriminates WebSocket messages.
+
+**Both are validated as allowlists, never sanitised as paths.** A `preset` id must be a member of the set the server builds by scanning its own preset directory at startup; an `upload` id must match the nanoid alphabet exactly, `/^[A-Za-z0-9_-]{12}$/`. The server then constructs the path itself — the caller never contributes a path segment.
+
+This is load-bearing rather than defensive tidiness. Room creation is unauthenticated (see *Access model* below): the unguessable room id protects rooms that exist, not the act of creating one. A `POST /api/rooms` that accepted a caller-supplied path would be an unauthenticated arbitrary-file-read primitive, since whatever serves the room's image reads back whatever `image_id` points at. Validating against an alphabet with no `.` or `/` in it means traversal is unrepresentable, rather than filtered.
+
+`Room.imageUrl` on the wire is derived from the pair at the repository boundary — `/presets/<id>` or `/uploads/<id>`.
 
 ### Grid selection
 

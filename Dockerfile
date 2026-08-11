@@ -17,6 +17,9 @@ COPY --from=build /app/shared/dist ./shared/dist
 COPY --from=build /app/shared/package.json ./shared/package.json
 COPY --from=build /app/server/dist ./server/dist
 COPY --from=build /app/server/package.json ./server/package.json
+# Not covered by the dist copies above: tsc emits only compiled TS, so without this
+# the preset gallery is silently empty in the container while working in dev.
+COPY --from=build /app/server/presets ./server/presets
 COPY --from=build /app/client/dist ./client/dist
 EXPOSE 8787
 CMD ["node", "server/dist/index.js"]

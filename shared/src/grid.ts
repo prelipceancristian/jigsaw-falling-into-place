@@ -112,12 +112,26 @@ export function getNeighbourIndices(idx: number, grid: Grid): number[] {
   return neighbours;
 }
 
+/**
+ * One cell's size in board units, which is the definition of the unit itself:
+ * `cellW` is always 1, because a board coordinate *is* measured in cell widths
+ * (SPEC.md §2.1). `cellH` carries the cell's true aspect, so a grid that cuts
+ * non-square cells still maps the image onto the puzzle without stretching it.
+ *
+ * Anchoring the scale to the grid rather than to the image's pixels is what keeps
+ * coordinates independent of an upload's resolution, and is why a room persists no
+ * board dimensions — the board is `cols × (rows × cellH)`, derived from what the
+ * row already stores.
+ */
 export function getCellSize(
-  boardWidth: number,
-  boardHeight: number,
+  imageWidth: number,
+  imageHeight: number,
   grid: Grid,
 ): CellSize {
-  return { cellW: boardWidth / grid.cols, cellH: boardHeight / grid.rows };
+  return {
+    cellW: 1,
+    cellH: (imageHeight * grid.cols) / (imageWidth * grid.rows),
+  };
 }
 
 /**
