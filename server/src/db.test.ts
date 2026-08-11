@@ -16,9 +16,8 @@ function freshDb(): DB {
 function insertRoom(db: DB, id: string): void {
   db.prepare(
     `INSERT INTO rooms (id, image_source, image_id, image_width, image_height,
-                        board_width, board_height, cols, rows, seed,
-                        created_at, updated_at)
-     VALUES (?, 'preset', 'demo.jpg', 1600, 900, 1600, 900, 4, 3, 42, 0, 0)`,
+                        cols, rows, seed, created_at, updated_at)
+     VALUES (?, 'preset', 'demo.jpg', 1600, 900, 4, 3, 42, 0, 0)`,
   ).run(id);
 }
 

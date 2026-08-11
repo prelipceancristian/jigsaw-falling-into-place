@@ -48,9 +48,11 @@ export function openDatabase(path: string): DB {
 
 // SPEC.md §3.1. Absent by design: no piece x/y (derived from the group's origin),
 // no locked flag (pieces join groups rather than pinning to slots), no row/col
-// (derived from idx), and no players table (presence is in-memory only). The image
-// is stored as a (source, id) pair rather than a path, so a database written on the
-// host stays valid in the container, where the data dir mounts elsewhere.
+// (derived from idx), no board dimensions (board coordinates are measured in cell
+// widths, so the board is cols × (rows × cellH) — see §2.1), and no players table
+// (presence is in-memory only). The image is stored as a (source, id) pair rather
+// than a path, so a database written on the host stays valid in the container,
+// where the data dir mounts elsewhere.
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS rooms (
   id           TEXT PRIMARY KEY,
@@ -58,8 +60,6 @@ CREATE TABLE IF NOT EXISTS rooms (
   image_id     TEXT    NOT NULL,          -- id within that source, never a path
   image_width  INTEGER NOT NULL,
   image_height INTEGER NOT NULL,
-  board_width  REAL    NOT NULL,
-  board_height REAL    NOT NULL,
   cols         INTEGER NOT NULL,
   rows         INTEGER NOT NULL,
   seed         INTEGER NOT NULL,

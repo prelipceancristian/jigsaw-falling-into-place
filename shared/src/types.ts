@@ -5,8 +5,6 @@ export type Room = {
   imageUrl: string;
   imageWidth: number;
   imageHeight: number;
-  boardWidth: number;
-  boardHeight: number;
   cols: number;
   rows: number;
   seed: number;

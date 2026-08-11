@@ -8,7 +8,7 @@ Real-time, two-player jigsaw puzzle web app. Two friends open the same room link
 
 Two decisions from it are load-bearing enough to repeat here:
 
-- **Groups, not absolute positions.** Pieces join into groups that drag as a unit. A group stores a single *solved-space origin*; each piece's position is derived as `origin + (col × cellW, row × cellH)`. Two groups connect iff they have grid-adjacent pieces *and* their origins nearly coincide. Nothing is ever pinned to an absolute board slot. See SPEC.md §2.2 for the worked example.
+- **Groups, not absolute positions.** Pieces join into groups that drag as a unit. A group stores a single *solved-space origin*; each piece's position is derived as `origin + (col × cellW, row × cellH)`. Two groups connect iff they have grid-adjacent pieces *and* their origins nearly coincide. Nothing is ever pinned to an absolute board slot. Board coordinates are measured in cell widths — `cellW` is always `1` and `cellH` carries the cell's aspect — so a room stores no board dimensions. See SPEC.md §2.1 and the worked example in §2.2.
 - **No `headbreaker.js`.** Evaluated and rejected (unmaintained, pins Konva `^6`, and owns piece state internally, which fights our server-authoritative model). Piece geometry is ours, in `shared/`, so client and server compute it identically.
 
 ## Architecture
@@ -42,8 +42,10 @@ Run everything from the repo root (npm workspaces):
 
 ## Current state
 
-Phases 0 (spec) and 1 (shared geometry & protocol types) are done. The client/server pair is still the scaffold placeholder that proves the WebSocket round-trip, build pipeline, tests, and Docker setup work end to end.
+Phases 0–2 are done. `shared/src/` holds the seeded PRNG, grid selection, edge derivation, piece outlines, and the full `WSMessage` union — all pure, all unit-tested.
 
-`shared/src/` now holds the seeded PRNG, grid selection, edge derivation, piece outlines, and the full `WSMessage` union — all pure, all unit-tested. Nothing consumes the geometry yet.
+The server has the whole HTTP half of SPEC.md §5: presets, uploads, room creation and lookup, all persisted. A room can be created over HTTP and survives a restart. `room-factory.ts` (pure) turns a request into a room, one group per piece; `repository.ts` owns SQLite; `routes.ts` is a factory taking its dependencies, so tests run it against `:memory:`.
 
-Phase 2 is next: server domain, REST, and persistence. See SPEC.md §8 for the phase list.
+The client is still the scaffold placeholder, and nothing consumes the geometry yet.
+
+Phase 3 is next: the realtime protocol and merge engine. `server/src/protocol.ts` is still a stub that only answers `ping`. See SPEC.md §8 for the phase list.

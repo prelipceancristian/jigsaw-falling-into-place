@@ -7,13 +7,16 @@ import type { WSMessage } from "@jigsaw/shared";
 import { handleMessage } from "./protocol.js";
 import { migrate, openDatabase, resolveDbPath } from "./db.js";
 import { loadPresetRegistry, resolvePresetsDir } from "./presets.js";
+import { createRepository } from "./repository.js";
+import { createApiRouter } from "./routes.js";
+import { resolveUploadsDir } from "./uploads.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.SERVER_PORT ?? 8787);
 const isProd = process.env.NODE_ENV === "production";
 
 // Opened once here and handed to whatever needs it; db.ts exports no singleton,
-// so the repository layer will take this handle as an argument (SPEC.md §7).
+// so the repository takes this handle as an argument (SPEC.md §7).
 const db = openDatabase(resolveDbPath());
 migrate(db);
 
@@ -21,13 +24,18 @@ migrate(db);
 // server is running appears on the next restart.
 const presetsDir = resolvePresetsDir();
 const presets = loadPresetRegistry(presetsDir);
+const uploadsDir = resolveUploadsDir();
 
 const app = express();
 app.use(express.json());
 
-app.get("/api/presets", (_req, res) => {
-  res.json(presets.list);
-});
+app.use(
+  createApiRouter({
+    repository: createRepository(db),
+    presets,
+    dirs: { presetsDir, uploadsDir },
+  }),
+);
 
 app.use(
   "/presets",
